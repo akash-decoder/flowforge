@@ -1,6 +1,8 @@
 # FlowForge
 
-Design a branching workflow, run sample JSON through it and inspect the exact path it took. FlowForge is a single-user, local workflow studio built with TypeScript, Next.js, React Flow, Zod and SQLite.
+[**Live demo**](https://flowforge-demo-theta.vercel.app/) · [**Source code**](https://github.com/akash-decoder/flowforge)
+
+Build a branching workflow in the visual editor, run sample JSON, and inspect the result step by step. FlowForge supports versioned workflows and run history. The live demo runs entirely in the browser with no sign-in; the single-user local edition uses Next.js and SQLite. Both share a TypeScript execution engine.
 
 ![FlowForge editor showing a lead routed to a qualified or nurture collection](docs/editor.png)
 
