@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { validate, execute } from '../lib/engine'
 import { template, example } from '../lib/templates'
 import { update, seed, Conflict, type Command } from '../lib/workspace'
-import { transaction } from '../lib/store'
+import { transaction } from '../lib/server/store'
 
 const graph = () => template('lead-intake')
 const event: Command = { type: 'event', event: 'inquiry-01', id: 'lead-intake', input: example }
@@ -85,4 +85,29 @@ test('SQLite persists across connections, replays equivalent input once and reje
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('API errors do not expose unexpected internal messages', async () => {
+  const { failure } = await import('../lib/server/http')
+  const response = failure(Error('private database path'))
+  assert.equal(response.status, 500)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.doesNotMatch(JSON.stringify(await response.json()), /private database path/)
+})
+
+test('moving a node preserves execution version; editing a threshold creates an unversioned draft run', () => {
+  const state = seed()
+  const g = graph()
+  g.steps[0].x += 10
+  const moved = update(state, { type: 'test', graph: g, revision: 1, input: example })!
+  assert.equal(moved.version, 1)
+  assert.equal(moved.layoutChanged, true)
+  assert.equal(moved.records[0].table, 'Qualified leads')
+  const edited = structuredClone(g)
+  edited.steps[1].value = '6000'
+  const changed = update(state, { type: 'test', graph: edited, revision: 2, input: example })!
+  assert.equal(changed.version, null)
+  assert.equal(changed.layoutChanged, undefined)
+  assert.equal(changed.records[0].table, 'Nurture list')
+  assert.equal(update(state, event)!.version, 1)
 })

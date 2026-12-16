@@ -1,16 +1,18 @@
-import { transaction } from '../../../../lib/store'
-import { failure, local, readJson } from '../../../../lib/http'
+import { payloadSchema } from '../../../../lib/engine'
+import { transaction } from '../../../../lib/server/store'
+import { failure, local, readJson, HttpError } from '../../../../lib/server/http'
+import { webhookKey } from '../../../../lib/server/config'
 import { timingSafeEqual } from 'node:crypto'
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     local(req)
-    const secret = process.env.FLOWFORGE_WEBHOOK_KEY
+    const secret = webhookKey()
     const expected = Buffer.from('Bearer ' + secret)
     const token = Buffer.from(req.headers.get('authorization') || '')
     if (!secret || token.length !== expected.length || !timingSafeEqual(token, expected))
-      return Response.json({ error: 'Invalid or unconfigured webhook key.' }, { status: 401 })
+      throw new HttpError(401, 'Invalid or unconfigured webhook key.')
     const { id } = await params
-    const input = await readJson(req)
+    const input = payloadSchema.parse(await readJson(req))
     const { result } = transaction({
       type: 'event',
       id,
