@@ -1,2 +1,54 @@
-# flowforge
-A visual workflow editor and execution engine with conditional routing, versioned workflows and step-by-step run history. Built with Next.js, React Flow and TypeScript.
+# FlowForge
+
+Design a branching workflow, run sample JSON through it and inspect the exact path it took. FlowForge is a single-user, local workflow studio built with TypeScript, Next.js, React Flow, Zod and SQLite.
+
+![FlowForge editor showing a lead routed to a qualified or nurture collection](docs/editor.png)
+
+## Try the lead qualification example
+
+Use Node.js 24 and npm. From the repository root, run the following commands.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the local editor](http://127.0.0.1:3000) and choose **Run workflow** then **Start run**.
+
+| Change to sample input | Expected result |
+| --- | --- |
+| Keep the original budget of 4200 | A qualified lead and a team message preview |
+| Set budget to 1500 | A nurture record, with the notification skipped |
+| Keep 4200 and remove the name | The message step fails and the staged record is discarded |
+
+Open **Runs** and select a step to inspect its output. **Records** contains the writes from successful runs. All examples use fictional leads. Previews stay on your computer.
+
+### Standalone demo
+
+Run `npm run demo` and open `dist/FlowForge.html` in a Chromium browser. The file bundles its fonts, styles and execution engine. This edition uses browser storage and works without a running server. Browser privacy settings, moving the file or clearing local storage can affect saved data. Webhooks require the server edition.
+
+## Build a workflow
+
+1. Open the workflow name menu. Start with a blank workflow or one of two templates.
+2. Select **Add step** to add a condition, transformation, saved record or notification preview. Drag a connection from a right port to a left port, or choose the next step in settings. Click a line to disconnect it. On narrow screens, use the list view.
+3. Select **Save** for an editable draft. Publishing validates the graph and creates a local version. A run from the editor saves and tests the current draft. An incoming event uses the latest published version.
+4. Restore an older version through the workflow name menu. Edit and publish it to create a new version.
+
+## Verification
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run demo
+npx playwright install chromium
+npm run e2e
+```
+
+The browser tests use an isolated database and a production server on port 3198. Set CHROME_PATH to use an installed Chromium executable. The [test suite](tests) covers branching, input errors, cycle detection, conditional writes, version snapshots, duplicate events, both editions and a phone-sized viewport.
+
+## Design and scope
+
+[Engine and storage decisions](docs/architecture.md) · [Local webhook guide](docs/webhooks.md) · [Verification runs](https://github.com/akash-decoder/flowforge/actions)
+
+FlowForge 0.1 is a local prototype. Keep it on loopback and use test data. The editor has no sign-in. It stores inputs and step outputs in plain text. It has no external message delivery, background workers, multi-user permissions or hosted service.

@@ -1,0 +1,74 @@
+import { test, expect } from '@playwright/test'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+for (const mode of ['server', 'offline']) {
+  test(mode + ' supports both paths, failed input and persisted run history', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.goto(mode === 'offline' ? pathToFileURL(resolve('dist/FlowForge.html')).href : '/')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect(page.locator('.step')).toHaveCount(5)
+    await button('Run workflow').click()
+    await button('Start run').click()
+    await expect(page.getByText('Run completed')).toBeVisible()
+    await expect(page.locator('aside')).toContainText('Qualified leads')
+    await button('Run workflow').click()
+    await page.locator('textarea').fill('{"budget":1500}')
+    await button('Start run').click()
+    await expect(page.locator('aside')).toContainText('Nurture list')
+    await button('Run workflow').click()
+    await page.locator('textarea').fill('{"budget":5000}')
+    await button('Start run').click()
+    await expect(page.getByText('Run failed')).toBeVisible()
+    await page.reload()
+    await button('Runs').click()
+    await expect(page.locator('.row')).toHaveCount(3)
+    await button('Records').click()
+    await expect(page.locator('.row')).toHaveCount(2)
+    expect(errors).toEqual([])
+  })
+}
+test('create, connect, publish and restore a draft', async ({ page }) => {
+  await page.goto('/')
+  await page.getByText('Lead qualification', { exact: true }).click()
+  await page.getByText('Blank workflow').click()
+  await page.getByText('Add step').click()
+  await page.locator('.palette').getByText('Save record').click()
+  await page.getByLabel('Collection').fill('New customers')
+  await page.getByLabel('Close panel').click()
+  await page.locator('.step').getByText('Manual input').click()
+  await page.getByLabel('Next step').selectOption({ label: 'Save lead' })
+  await page.getByLabel('Close panel').click()
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Published v1')).toBeVisible()
+  await page.getByLabel('Rename workflow').click()
+  await page.getByLabel('Workflow name').fill('Changed draft')
+  await page.getByText('Save name').click()
+  await page.getByText('Changed draft', { exact: true }).click()
+  await page.getByText('v1 · Untitled workflow').click()
+  await expect(page.locator('.name')).toHaveText('Untitled workflow')
+})
+test('authenticated webhook and duplicate event semantics', async ({ request }) => {
+  const url = '/api/hooks/lead-intake',
+    headers = { Authorization: 'Bearer test-fixture-key', 'Idempotency-Key': 'test-10' },
+    data = { budget: 10 }
+  expect((await request.post(url, { data })).status()).toBe(401)
+  const [first, second] = await Promise.all([
+    request.post(url, { headers, data }),
+    request.post(url, { headers, data }),
+  ])
+  expect(first.status()).toBe(200)
+  expect((await first.json()).id).toBe((await second.json()).id)
+  expect((await request.post(url, { headers, data: { budget: 20 } })).status()).toBe(409)
+})
+test('phone layout provides a readable list and working editor', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(pathToFileURL(resolve('dist/FlowForge.html')).href)
+  await expect(page.getByRole('button', { name: 'Add step' })).toBeVisible()
+  await page.locator('.stepList').getByText('Check budget', { exact: true }).click()
+  await page.getByLabel('Value', { exact: true }).fill('5000')
+  await page.getByRole('button', { name: 'Close panel' }).click()
+  await page.getByRole('button', { name: 'Run workflow' }).click()
+  await page.getByRole('button', { name: 'Start run' }).click()
+  await expect(page.locator('aside')).toContainText('Nurture list')
+})
