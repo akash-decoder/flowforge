@@ -4,13 +4,24 @@
 
 Build a branching workflow in the visual editor, run sample JSON, and inspect the result step by step. FlowForge supports versioned workflows and run history. The live demo runs entirely in the browser with no sign-in; the single-user local edition uses Next.js and SQLite. Both share a TypeScript execution engine.
 
-![FlowForge editor showing a lead routed to a qualified or nurture collection](docs/editor.png)
+## 45-second walkthrough
+
+[![Open the 45-second workflow walkthrough](docs/editor.png)](docs/walkthrough.gif)
+
+[Watch the walkthrough](docs/walkthrough.gif) · [Read the browser test](tests/studio.spec.ts#L5-L28)
+
+**Qualified:** the workflow saves one lead and renders a notification preview. **Missing name:** the same route fails at the notification preview, discards the staged write, and saves zero records. The run history still shows the failure.
 
 ## Try the demo (no install)
 
-Open the [latest successful verification run](https://github.com/akash-decoder/flowforge/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), download **flowforge-offline** from Artifacts, and open **FlowForge.html** in Chromium. GitHub may ask you to sign in to download the artifact. The demo runs locally with fictional data and does not call the server. In **Run workflow**, pick **Qualified**, **Nurture**, or **Missing name**, then **Start run**.
+Open the [live editor](https://flowforge-demo-theta.vercel.app/) to try it right away. For an offline copy, open the [latest successful verification run](https://github.com/akash-decoder/flowforge/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess), download **flowforge-offline** from Artifacts, and open **FlowForge.html** in Chromium. GitHub may ask you to sign in to download the artifact. The demo runs locally with fictional data and does not call the server. In **Run workflow**, pick **Qualified**, **Nurture**, or **Missing name**, then **Start run**.
 
-![Three real demo runs: qualified lead, nurture lead, and failed run with no saved record](docs/demo.gif)
+## Engineering case study
+
+- **Problem:** A workflow can fail after an early step appears to have saved a record.
+- **Decision:** Stage record writes in the shared engine and publish them only after the whole run succeeds. Keep the trace for both outcomes.
+- **Verification:** The [browser regression test](tests/studio.spec.ts#L5-L28) tests both the server and offline editions, including a failed run with zero saved records and history after a reload.
+- **Next:** Keep the public demo browser-only; a multi-user service would need authentication, retention, and durable jobs.
 
 ## Run the local server
 
