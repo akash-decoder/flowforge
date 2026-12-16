@@ -31,7 +31,7 @@ for (const mode of ['server', 'offline']) {
 }
 test('create, connect, publish and restore a draft', async ({ page }) => {
   await page.goto('/')
-  await page.getByText('Lead qualification', { exact: true }).click()
+  await page.locator('button.name').click()
   await page.getByText('Blank workflow').click()
   await page.getByText('Add step').click()
   await page.locator('.palette').getByText('Save record').click()
@@ -44,8 +44,24 @@ test('create, connect, publish and restore a draft', async ({ page }) => {
   await expect(page.getByText('Published v1')).toBeVisible()
   await page.getByLabel('Rename workflow').click()
   await page.getByLabel('Workflow name').fill('Changed draft')
-  await page.getByText('Save name').click()
-  await page.getByText('Changed draft', { exact: true }).click()
+  let finishSave!: () => void
+  const holdSave = new Promise<void>((resolve) => {
+    finishSave = resolve
+  })
+  await page.route('**/api/workspace', async (route) => {
+    if (route.request().method() === 'POST' && route.request().postDataJSON()?.type === 'save') {
+      await holdSave
+    }
+    await route.continue()
+  })
+  try {
+    await page.getByText('Save name').click()
+    await expect(page.locator('.name')).toBeDisabled()
+  } finally {
+    finishSave()
+  }
+  await expect(page.getByText('Draft saved', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Changed draft', exact: true }).click()
   await page.getByText('v1 · Untitled workflow').click()
   await expect(page.locator('.name')).toHaveText('Untitled workflow')
 })

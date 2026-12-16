@@ -218,12 +218,17 @@ export default function Studio() {
         </div>
       </header>
       <div className="bar">
-        <button className="name" onClick={() => open('list')}>
+        <button className="name" disabled={busy} onClick={() => open('list')}>
           <FolderOpen />
           {g.name || 'Untitled'}
           <ChevronDown size={15} />
         </button>
-        <button className="pencil" aria-label="Rename workflow" onClick={() => open('rename')}>
+        <button
+          className="pencil"
+          aria-label="Rename workflow"
+          disabled={busy}
+          onClick={() => open('rename')}
+        >
           <PenLine />
         </button>
         <span className={'version ' + (live ? 'live' : '')}>
@@ -343,7 +348,7 @@ export default function Studio() {
                 onChange={(e) => edit({ ...g, name: e.target.value })}
               />
             </label>
-            <button className="primary" onClick={() => submit('save')}>
+            <button className="primary" disabled={busy} onClick={() => submit('save')}>
               Save name
             </button>
           </Panel>
@@ -383,6 +388,7 @@ export default function Studio() {
                   <button
                     className="choice"
                     key={i}
+                    disabled={busy}
                     onClick={() => {
                       edit(v)
                       go('Editor')
