@@ -1,6 +1,7 @@
 import { X, Trash2, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react'
 import { SymbolBox, meta } from './Canvas'
 import type { Step, Graph, Link } from '../lib/engine'
+import { runVersion } from './run-version'
 import type { Run } from '../lib/workspace'
 export function Panel({
   title,
@@ -146,7 +147,7 @@ export function TracePanel({ run, close }: { run: Run; close: () => void }) {
         {run.status === 'success' ? 'Run completed' : 'Run failed'}
       </div>
       <p>
-        {run.name} · {run.version ? 'v' + run.version : 'Draft'}
+        {run.name} · {runVersion(run)}
         <br />
         {new Date(run.date).toLocaleString()}
       </p>

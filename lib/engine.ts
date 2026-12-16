@@ -35,59 +35,62 @@ export type Result = {
   trace: Trace[]
   records: { table: string; data: Payload }[]
 }
+export class WorkflowError extends Error {}
+
 export function validate(graph: Graph) {
   const g = graphSchema.parse(graph)
   const byId = new Map(g.steps.map((s) => [s.id, s]))
-  if (byId.size !== g.steps.length) throw Error('Every step needs a unique ID.')
+  if (byId.size !== g.steps.length) throw new WorkflowError('Every step needs a unique ID.')
   const roots = g.steps.filter((s) => s.kind === 'trigger')
-  if (roots.length !== 1) throw Error('Use exactly one trigger.')
+  if (roots.length !== 1) throw new WorkflowError('Use exactly one trigger.')
   const seen = new Set<string>()
   function visit(s: Step) {
-    if (seen.has(s.id)) throw Error('Remove the cycle or joined paths at ' + s.label + '.')
+    if (seen.has(s.id))
+      throw new WorkflowError('Remove the cycle or joined paths at ' + s.label + '.')
     seen.add(s.id)
     if (['condition', 'transform'].includes(s.kind) && !key.safeParse(s.field).success)
-      throw Error('Choose a valid field in ' + s.label + '.')
+      throw new WorkflowError('Choose a valid field in ' + s.label + '.')
     if (s.kind !== 'trigger' && !s.value.trim())
-      throw Error('Complete the settings for ' + s.label + '.')
+      throw new WorkflowError('Complete the settings for ' + s.label + '.')
     if (
       s.kind === 'condition' &&
       ['below', 'at least'].includes(s.op) &&
       !Number.isFinite(Number(s.value))
     )
-      throw Error('Enter a numeric threshold.')
+      throw new WorkflowError('Enter a numeric threshold.')
     const out = g.links.filter((l) => l.from === s.id)
     const ports = new Set(out.map((l) => l.port))
-    if (ports.size !== out.length) throw Error('Each output can have one connection.')
+    if (ports.size !== out.length) throw new WorkflowError('Each output can have one connection.')
     if (s.kind === 'condition') {
       if (!ports.has('yes') || !ports.has('no') || ports.has('next'))
-        throw Error('Connect both branches of ' + s.label + '.')
+        throw new WorkflowError('Connect both branches of ' + s.label + '.')
     } else if (ports.has('yes') || ports.has('no') || (s.kind === 'trigger' && !out.length))
-      throw Error('Check the outgoing connection on ' + s.label + '.')
+      throw new WorkflowError('Check the outgoing connection on ' + s.label + '.')
     for (const edge of out) {
       const next = byId.get(edge.to)
-      if (!next) throw Error('A link points to a missing step.')
+      if (!next) throw new WorkflowError('A link points to a missing step.')
       visit(next)
     }
   }
   visit(roots[0])
   if (seen.size !== g.steps.length || g.links.some((l) => !byId.has(l.from)))
-    throw Error('Connect every step to the trigger.')
+    throw new WorkflowError('Connect every step to the trigger.')
   return g
 }
 function matches(s: Step, data: Payload) {
-  if (!Object.hasOwn(data, s.field)) throw Error('Missing field: ' + s.field)
+  if (!Object.hasOwn(data, s.field)) throw new WorkflowError('Missing field: ' + s.field)
   const v = data[s.field]
   if (s.op === 'equals') return String(v) === s.value
   if (s.op === 'contains') return String(v).includes(s.value)
-  if (typeof v !== 'number') throw Error(s.field + ' must be a number.')
+  if (typeof v !== 'number') throw new WorkflowError(s.field + ' must be a number.')
   return s.op === 'below' ? v < Number(s.value) : v >= Number(s.value)
 }
 function render(template: string, data: Payload) {
   const result = template.replace(/{{\s*(\w+)\s*}}/g, (_, k: string) => {
-    if (!Object.hasOwn(data, k)) throw Error('Missing field: ' + k)
+    if (!Object.hasOwn(data, k)) throw new WorkflowError('Missing field: ' + k)
     return String(data[k])
   })
-  if (result.length > 1000) throw Error('Output exceeds 1,000 characters.')
+  if (result.length > 1000) throw new WorkflowError('Output exceeds 1,000 characters.')
   return result
 }
 export function execute(graph: Graph, input: Payload): Result {

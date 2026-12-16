@@ -1,5 +1,14 @@
 import { z } from 'zod'
-import { graphSchema, execute, payloadSchema, validate, type Graph, type Result } from './engine'
+import {
+  graphSchema,
+  execute,
+  WorkflowError,
+  payloadSchema,
+  validate,
+  type Graph,
+  type Result,
+} from './engine'
+import { versionMatch } from './graph-version'
 import { template } from './templates'
 export type Flow = { draft: Graph; revision: number; versions: Graph[] }
 export type Run = Result & {
@@ -8,6 +17,7 @@ export type Run = Result & {
   name: string
   date: string
   version: number | null
+  layoutChanged?: true
   event?: string
 }
 export type Workspace = { flows: Flow[]; runs: Run[] }
@@ -48,10 +58,10 @@ export function update(state: Workspace, request: Command): Run | undefined {
     }
     if (cmd.type === 'save') return
   }
-  if (!flow || !('input' in cmd)) throw Error('Workflow not found.')
+  if (!flow || !('input' in cmd)) throw new WorkflowError('Workflow not found.')
   const published = flow.versions.at(-1)
   const graph = cmd.type === 'event' ? published : flow.draft
-  if (!graph) throw Error('Publish the workflow before sending events.')
+  if (!graph) throw new WorkflowError('Publish the workflow before sending events.')
   if (cmd.type === 'event') {
     const prev = state.runs.find((r) => r.flowId === id && r.event === cmd.event)
     if (prev) {
@@ -63,12 +73,14 @@ export function update(state: Workspace, request: Command): Run | undefined {
     }
   }
   const result = execute(graph, cmd.input)
+  const match = versionMatch(graph, published)
   const run: Run = {
     id: crypto.randomUUID(),
     date: new Date().toISOString(),
     flowId: id,
     name: graph.name,
-    version: JSON.stringify(graph) === JSON.stringify(published) ? flow.versions.length : null,
+    version: match === 'draft' ? null : flow.versions.length,
+    ...(match === 'layout' ? { layoutChanged: true } : {}),
     event: cmd.type === 'event' ? cmd.event : undefined,
     ...result,
   }

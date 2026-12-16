@@ -24,5 +24,5 @@ Repeat the last command. Both responses should have the same run ID. Open **Runs
 
 - POST /api/hooks/{workflowId} accepts JSON up to 64 KiB. Find the ID under Editor help. Publish a version before sending an event.
 - Use a bearer key and an Idempotency-Key of 1 to 80 letters, numbers, hyphens or underscores. Without a configured server key, the endpoint returns 401.
-- A processed event returns HTTP 200 with id, status and version. Check status for success or failed. A matching retry replays the original outcome, including failures. Invalid input returns 400.
+- A processed event returns HTTP 200 with id, status and version. Check status for success or failed. A matching retry replays the original outcome, including failures. Invalid input returns 400, a non-JSON content type 415, and a body over 64 KiB 413. Requests from an unexpected host or origin return 403. Unexpected server failures return a generic 500 response without internal details.
 - The editor uses GET /api/workspace to load state and POST /api/workspace for save, publish and test commands. See [the schema](../lib/workspace.ts). These routes are for the local user only.

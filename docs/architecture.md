@@ -23,7 +23,7 @@ The same [TypeScript engine](../lib/engine.ts) processes editor tests, webhook c
 
 ## Versioning and retries
 
-Draft saves carry a revision for stale-write detection. Publishing saves a validated snapshot. Editing a draft leaves the version used for incoming events unchanged. The editor shows the draft when its graph differs from the latest published graph.
+Draft saves carry a revision for stale-write detection. Publishing saves a validated snapshot. Editing a draft leaves the version used for incoming events unchanged. The editor labels coordinate-only edits as Layout changed. These edits are saved as part of the draft but a manual run still carries the published execution version; changing workflow settings produces a draft run. Publishing saves a new full snapshot, including layout.
 
 The server uses a SQLite immediate transaction to read, update and commit a workspace. A matching workflow ID, event key and payload returns the prior run even after a new version is published. Different data with an existing key returns HTTP 409. Keys are compared within each workflow. Manual tests intentionally create separate runs.
 

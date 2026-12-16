@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useMemo } from 'react'
+import { useCallback, useEffect, useState, useMemo } from 'react'
 import {
   Layers,
   Workflow,
@@ -22,11 +22,14 @@ import {
   CircleHelp,
   PenLine,
 } from 'lucide-react'
+import { sameGraph, versionMatch } from '../lib/graph-version'
 import { type Graph, payloadSchema } from '../lib/engine'
 import { example, template } from '../lib/templates'
 import { type Run, type Workspace } from '../lib/workspace'
-import { request, offline } from './client'
+import { request, offline } from '../lib/workspace-client'
 import Canvas from './Canvas'
+import RunHistory from './RunHistory'
+import RunInputPanel from './RunInputPanel'
 import { Panel, Inspector, TracePanel } from './Panel'
 
 const sample = JSON.stringify(example, null, 2)
@@ -47,14 +50,19 @@ export default function Studio() {
   const [past, setPast] = useState<Graph[]>([]),
     [future, setFuture] = useState<Graph[]>([])
   const [notice, setNotice] = useState('')
-  useEffect(() => {
-    request()
-      .then(({ state }) => {
-        setWorkspace(state)
-        setGraph(state.flows[0].draft)
-      })
-      .catch((e) => setError(e.message))
+  const loadWorkspace = useCallback(async () => {
+    setError('')
+    try {
+      const { state } = await request()
+      setWorkspace(state)
+      setGraph(state.flows[0].draft)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Unable to open the workspace.')
+    }
   }, [])
+  useEffect(() => {
+    void loadWorkspace()
+  }, [loadWorkspace])
   useEffect(() => {
     if (notice) {
       const t = setTimeout(() => setNotice(''), 3000)
@@ -66,8 +74,7 @@ export default function Studio() {
     [run],
   )
   const flow = workspace?.flows.find((f) => f.draft.id === graph?.id)
-  const dirty = JSON.stringify(flow?.draft) !== JSON.stringify(graph)
-  const live = JSON.stringify(flow?.versions.at(-1)) === JSON.stringify(graph)
+  const dirty = !sameGraph(flow?.draft, graph)
   useEffect(() => {
     if (!dirty) return
     const leave = (e: BeforeUnloadEvent) => {
@@ -88,9 +95,26 @@ export default function Studio() {
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [])
-  if (!graph || !workspace) return <main className="loading">{error || 'Opening FlowForge…'}</main>
+  if (!graph || !workspace) {
+    return (
+      <main className="loading">
+        {error ? (
+          <section>
+            <p role="alert">{error}</p>
+            <button className="outline" onClick={loadWorkspace}>
+              Try again
+            </button>
+          </section>
+        ) : (
+          'Opening FlowForge…'
+        )}
+      </main>
+    )
+  }
   const g = graph,
     ws = workspace
+  const match = versionMatch(g, flow?.versions.at(-1))
+  const live = match === 'exact'
   const step = g.steps.find((s) => s.id === selected)
   function open(p: string) {
     setSelected('')
@@ -107,6 +131,7 @@ export default function Studio() {
     setNotice('')
   }
   function switchTo(next: Graph) {
+    if (busy) return
     if (dirty && !confirm('Discard unsaved changes?')) return
     setGraph(next)
     open('')
@@ -150,6 +175,7 @@ export default function Studio() {
     }
   }
   async function refresh() {
+    if (busy) return
     try {
       const { state } = await request()
       if (!dirty) {
@@ -165,8 +191,6 @@ export default function Studio() {
     open('')
     if (t !== 'Editor') void refresh()
   }
-  const runs = ws.runs.filter((r) => r.flowId === g.id)
-  const records = runs.flatMap((r) => r.records.map((record) => ({ ...record, run: r })))
   return (
     <main aria-busy={busy}>
       <header>
@@ -204,7 +228,11 @@ export default function Studio() {
         </button>
         <span className={'version ' + (live ? 'live' : '')}>
           <i />
-          {live ? 'Published v' + flow?.versions.length : 'Draft'}
+          {live
+            ? 'Published v' + flow?.versions.length
+            : match === 'layout'
+              ? 'Layout changed · v' + flow?.versions.length
+              : 'Draft'}
         </span>
         <div className="right">
           {tab === 'Editor' ? (
@@ -212,7 +240,7 @@ export default function Studio() {
               <div className="history">
                 <button
                   aria-label="Undo"
-                  disabled={!past.length}
+                  disabled={busy || !past.length}
                   onClick={() => {
                     setGraph(past.at(-1))
                     setPast(past.slice(0, -1))
@@ -224,7 +252,7 @@ export default function Studio() {
                 </button>
                 <button
                   aria-label="Redo"
-                  disabled={!future.length}
+                  disabled={busy || !future.length}
                   onClick={() => {
                     setGraph(future[0])
                     setFuture(future.slice(1))
@@ -281,86 +309,28 @@ export default function Studio() {
             visited={run?.flowId === g.id ? path : empty}
           />
         ) : (
-          <section className="table">
-            <h2>{tab === 'Runs' ? 'Run history' : 'Saved records'}</h2>
-            {tab === 'Runs' ? (
-              <>
-                <p>
-                  {runs.length} runs · {runs.filter((r) => r.status === 'success').length}{' '}
-                  successful · {runs.filter((r) => r.status === 'failed').length} failed
-                </p>
-                {runs.map((r) => (
-                  <button
-                    className="row"
-                    key={r.id}
-                    onClick={() => {
-                      setRun(r)
-                      open('trace')
-                    }}
-                  >
-                    <span className={'status ' + r.status}>{r.status}</span>
-                    <b>{r.name}</b>
-                    <span>{r.version ? 'v' + r.version : 'Draft'}</span>
-                    <span>{r.trace.length} steps</span>
-                    <time>{new Date(r.date).toLocaleString()}</time>
-                    <ArrowRight />
-                  </button>
-                ))}
-              </>
-            ) : (
-              records.map((rec, i) => (
-                <button
-                  className="row"
-                  key={i}
-                  onClick={() => {
-                    setRun(rec.run)
-                    open('trace')
-                  }}
-                >
-                  <Database />
-                  <b>{rec.table}</b>
-                  <code>{JSON.stringify(rec.data)}</code>
-                  <time>{new Date(rec.run.date).toLocaleString()}</time>
-                  <ArrowRight />
-                </button>
-              ))
-            )}
-            {!(tab === 'Runs' ? runs : records).length && (
-              <div className="empty">
-                <Database />
-                <h3>No {tab.toLowerCase()} yet</h3>
-                <button className="outline" onClick={() => go('Editor')}>
-                  Open editor
-                </button>
-              </div>
-            )}
-          </section>
+          <RunHistory
+            tab={tab}
+            workflowId={g.id}
+            history={ws.runs}
+            selectRun={(selectedRun) => {
+              setRun(selectedRun)
+              open('trace')
+            }}
+            openEditor={() => go('Editor')}
+          />
         )}
         {step && <Inspector s={step} g={g} edit={edit} close={() => open('')} />}
         {panel === 'trace' && run && <TracePanel run={run} close={() => open('')} />}
         {panel === 'input' && (
-          <Panel title="Run workflow" close={() => open('')}>
-            <p>
-              Test your current draft with sample data. This saves the draft and any resulting
-              records locally.
-            </p>
-            <label>
-              Input JSON
-              <textarea
-                spellCheck={false}
-                rows={10}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-              />
-            </label>
-            <div className="actions">
-              <button onClick={() => setInput(sample)}>Reset sample</button>
-              <button disabled={busy} className="primary" onClick={() => submit('test')}>
-                <Play />
-                Start run
-              </button>
-            </div>
-          </Panel>
+          <RunInputPanel
+            input={input}
+            setInput={setInput}
+            busy={busy}
+            close={() => open('')}
+            start={() => submit('test')}
+            showExamples={g.id === 'lead-intake'}
+          />
         )}
         {panel === 'rename' && (
           <Panel title="Rename workflow" close={() => open('')}>

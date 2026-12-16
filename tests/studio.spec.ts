@@ -13,13 +13,14 @@ for (const mode of ['server', 'offline']) {
     await expect(page.getByText('Run completed')).toBeVisible()
     await expect(page.locator('aside')).toContainText('Qualified leads')
     await button('Run workflow').click()
-    await page.locator('textarea').fill('{"budget":1500}')
+    await button('Nurture').click()
     await button('Start run').click()
     await expect(page.locator('aside')).toContainText('Nurture list')
     await button('Run workflow').click()
-    await page.locator('textarea').fill('{"budget":5000}')
+    await button('Missing name').click()
     await button('Start run').click()
     await expect(page.getByText('Run failed')).toBeVisible()
+    await expect(page.locator('aside')).toContainText('0 records saved')
     await page.reload()
     await button('Runs').click()
     await expect(page.locator('.row')).toHaveCount(3)
@@ -71,4 +72,17 @@ test('phone layout provides a readable list and working editor', async ({ page }
   await page.getByRole('button', { name: 'Run workflow' }).click()
   await page.getByRole('button', { name: 'Start run' }).click()
   await expect(page.locator('aside')).toContainText('Nurture list')
+})
+
+test('editor can retry after the first workspace load fails', async ({ page }) => {
+  await page.route('**/api/workspace', (route) =>
+    route.fulfill({ status: 500, json: { error: 'Workspace temporarily unavailable.' } }),
+  )
+  await page.goto('/')
+  await expect(page.locator('main').getByRole('alert')).toHaveText(
+    'Workspace temporarily unavailable.',
+  )
+  await page.unroute('**/api/workspace')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Run workflow' })).toBeVisible()
 })

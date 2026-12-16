@@ -1,10 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { seed, update, type Workspace, type Command } from './workspace'
+import { seed, update, type Workspace, type Command } from '../workspace'
+import { workspaceDirectory } from './config'
 
 // A single workspace per local installation. Serialize competing event deliveries.
-export function transaction(cmd?: Command, dir = process.env.FLOWFORGE_DIR || '.data') {
+export function transaction(cmd?: Command, dir = workspaceDirectory()) {
   mkdirSync(dir, { recursive: true })
   const db = new DatabaseSync(join(dir, 'workspace.sqlite'))
   try {
